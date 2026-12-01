@@ -8,9 +8,10 @@ La aplicación se construyó con Python y Streamlit. Permite filtrar por área, 
 
 ## Dashboard publicado
 
-**Enlace Streamlit:** [AGREGAR AQUÍ LA URL PÚBLICA TRAS EL DEPLOYMENT]
+**Enlace Streamlit:** https://mrayala0927-unad-tarea4-dashboard-app-qduhrr.streamlit.app/
 
-**Captura de pantalla:** [AGREGAR AQUÍ LA IMAGEN TRAS PUBLICAR](capturas/dashboard.png)
+**Captura de pantalla:** <img width="1900" height="1009" alt="image" src="https://github.com/user-attachments/assets/f9363114-ce84-4e0e-a42e-8c9b48d14b00" />
+
 
 > Antes de entregar, sustituir los marcadores anteriores por el enlace real y una captura del dashboard abierto en el navegador.
 
@@ -26,14 +27,6 @@ Los datos son demostrativos y no deben utilizarse para tomar decisiones reales s
 
 ## Estructura del proyecto
 
-```text
-app.py
-WA_Fn-UseC_-HR-Employee-Attrition.csv  <- debes agregarlo desde la Tarea 3
-requirements.txt
-README.md
-.streamlit/config.toml
-capturas/dashboard.png            <- agrégala tras ejecutar el dashboard
-```
 
 ## Dataset
 
