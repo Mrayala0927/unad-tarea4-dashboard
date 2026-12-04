@@ -1,9 +1,8 @@
-"""Dashboard de rotación laboral — Tarea 4, UNAD.
+"""Dashboard ejecutivo de rotación laboral — UNAD, Tarea 4.
 
-Dataset: IBM HR Analytics Employee Attrition & Performance.
-Basado en los hallazgos y las variables del EDA de la Tarea 3.
+Fuente: IBM HR Analytics Employee Attrition & Performance (datos demostrativos).
+Las asociaciones mostradas no permiten inferir causalidad.
 """
-
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -12,272 +11,251 @@ import seaborn as sns
 import streamlit as st
 from scipy.stats import ttest_ind
 
+st.set_page_config(page_title="Rotación laboral | IBM HR Analytics", page_icon="📊", layout="wide")
 
-st.set_page_config(
-    page_title="Rotación laboral | IBM HR Analytics",
-    page_icon="📊",
-    layout="wide",
-)
-
-DATA_PATH = Path(__file__).resolve().parent / "WA_Fn-UseC_-HR-Employee-Attrition.csv"
-REQUIRED_COLUMNS = {
-    "Age", "Attrition", "Department", "JobRole", "JobLevel",
-    "MonthlyIncome", "TotalWorkingYears", "OverTime",
-}
-COLORS = {"No": "#1d766e", "Yes": "#df8d52"}
+CSV = Path(__file__).resolve().parent / "WA_Fn-UseC_-HR-Employee-Attrition.csv"
+COLUMNS = {"Age", "Attrition", "Department", "JobRole", "JobLevel", "MonthlyIncome", "TotalWorkingYears", "OverTime"}
+COLORS = {"No": "#18746a", "Yes": "#de8057"}
+AREAS = {"Human Resources": "Recursos humanos", "Research & Development": "Investigación y desarrollo", "Sales": "Ventas"}
+LABELS = {"No": "Permanecieron", "Yes": "Salieron"}
 
 
 @st.cache_data(show_spinner=False)
-def load_data(path: str) -> pd.DataFrame:
-    data = pd.read_csv(path, encoding="utf-8-sig")
-    missing = REQUIRED_COLUMNS - set(data.columns)
+def load_data(csv_path: str) -> pd.DataFrame:
+    data = pd.read_csv(csv_path, encoding="utf-8-sig")
+    missing = COLUMNS - set(data.columns)
     if missing:
-        raise ValueError(f"Al dataset le faltan columnas: {', '.join(sorted(missing))}")
+        raise ValueError(f"Faltan columnas en el CSV: {', '.join(sorted(missing))}")
     return data
 
 
-def attrition_rate(data: pd.DataFrame) -> float:
-    if data.empty:
-        return 0.0
-    return float(data["Attrition"].eq("Yes").mean() * 100)
-
-
-def fmt_number(value: float, decimals: int = 1) -> str:
-    """Formato numérico accesible: separador decimal coma."""
+def format_number(value, decimals=1):
+    if pd.isna(value):
+        return "No disponible"
     return f"{value:,.{decimals}f}".replace(",", "§").replace(".", ",").replace("§", ".")
 
 
-def draw_pie(data: pd.DataFrame):
-    counts = data["Attrition"].value_counts().reindex(["No", "Yes"], fill_value=0)
-    counts = counts[counts > 0]
-    fig, ax = plt.subplots(figsize=(6, 4))
-    ax.pie(
-        counts,
-        labels=["Permanecieron" if x == "No" else "Salieron" for x in counts.index],
-        colors=[COLORS[x] for x in counts.index],
-        autopct="%1.1f%%",
-        startangle=90,
-        wedgeprops={"edgecolor": "white", "linewidth": 1},
+def rate(data):
+    return data["Attrition"].eq("Yes").mean() * 100 if len(data) else float("nan")
+
+
+def categorical_rates(data, col):
+    result = (
+        data.groupby(col).agg(
+            cantidad=("Attrition", "size"),
+            salidas=("Attrition", lambda x: x.eq("Yes").sum()),
+        )
     )
-    ax.set_title("Proporción de empleados que salieron")
+    result["tasa"] = 100 * result["salidas"] / result["cantidad"]
+    return result.reset_index()
+
+
+def draw_rates_by_department(data):
+    rates = categorical_rates(data, "Department").sort_values("tasa", ascending=False)
+    fig, ax = plt.subplots(figsize=(8.5, 4.0))
+    y_labels = [AREAS.get(x, x) for x in rates["Department"]]
+    sns.barplot(x=rates["tasa"], y=y_labels, color="#18746a", ax=ax)
+    for i, row in enumerate(rates.itertuples()):
+        ax.text(row.tasa + 0.4, i, f"{row.tasa:.1f}%  (n={row.cantidad})", va="center", fontsize=9)
+    ax.set_xlim(0, max(8, rates["tasa"].max() * 1.43))
+    ax.set_xlabel("Porcentaje de empleados que salieron")
+    ax.set_ylabel("Área")
+    ax.set_title("¿En qué áreas hay mayor proporción de salidas?")
     fig.tight_layout()
-    return fig
+    return fig, rates
 
 
-def draw_box(data: pd.DataFrame):
-    fig, ax = plt.subplots(figsize=(8, 5))
+def draw_rates_by_overtime(data):
+    rates = categorical_rates(data, "OverTime")
+    rates["grupo"] = rates["OverTime"].map({"Yes": "Con horas extra", "No": "Sin horas extra"})
+    order = [x for x in ("Con horas extra", "Sin horas extra") if x in rates["grupo"].values]
+    rates["grupo"] = pd.Categorical(rates["grupo"], categories=order, ordered=True)
+    rates = rates.sort_values("grupo")
+    fig, ax = plt.subplots(figsize=(8.5, 4.0))
+    sns.barplot(data=rates, x="grupo", y="tasa", color="#de8057", ax=ax)
+    for i, row in enumerate(rates.itertuples()):
+        ax.text(i, row.tasa + 0.7, f"{row.tasa:.1f}%\n(n={row.cantidad})", ha="center", fontsize=10)
+    ax.set_ylim(0, max(12, rates["tasa"].max() * 1.28))
+    ax.set_xlabel("Horas extra")
+    ax.set_ylabel("Empleados que salieron (%)")
+    ax.set_title("Salidas según trabajo en horas extra")
+    fig.tight_layout()
+    return fig, rates
+
+
+def draw_income_box(data):
+    fig, ax = plt.subplots(figsize=(9, 4.7))
     sns.boxplot(
-        data=data, x="Attrition", y="MonthlyIncome", order=["No", "Yes"],
-        palette=COLORS, hue="Attrition", legend=False, ax=ax,
+        data=data, x="Attrition", y="MonthlyIncome", hue="Attrition",
+        order=["No", "Yes"], hue_order=["No", "Yes"],
+        palette=COLORS, legend=False, ax=ax,
     )
-    ax.set_title("Ingresos mensuales según permanencia")
-    ax.set_xlabel("Situación laboral (No: permaneció / Yes: salió)")
+    ax.set_xticks([0, 1], ["Permanecieron", "Salieron"])
+    ax.set_xlabel("Situación laboral")
     ax.set_ylabel("Ingreso mensual (unidades del dataset)")
+    ax.set_title("¿Cómo difieren los ingresos entre ambos grupos?")
     fig.tight_layout()
     return fig
 
 
-def draw_scatter(data: pd.DataFrame):
-    fig, ax = plt.subplots(figsize=(9, 5))
+def draw_experience_scatter(data):
+    fig, ax = plt.subplots(figsize=(9, 5.2))
     sns.scatterplot(
         data=data, x="TotalWorkingYears", y="MonthlyIncome", hue="Attrition",
-        hue_order=["No", "Yes"], palette=COLORS, alpha=0.65,
-        s=40, ax=ax,
+        hue_order=["No", "Yes"], palette=COLORS, alpha=0.58, s=40, ax=ax,
     )
-    ax.set_title("Experiencia laboral frente a ingreso mensual")
-    ax.set_xlabel("Años totales de experiencia laboral")
+    ax.set_title("Años de experiencia e ingreso mensual")
+    ax.set_xlabel("Experiencia laboral total (años)")
     ax.set_ylabel("Ingreso mensual (unidades del dataset)")
     handles, labels = ax.get_legend_handles_labels()
     if handles:
-        ax.legend(handles, ["Permanecieron" if x == "No" else "Salieron" for x in labels], title="Rotación")
+        ax.legend(handles, [LABELS.get(x, x) for x in labels], title="Situación laboral")
     fig.tight_layout()
     return fig
 
 
-def draw_level_bars(data: pd.DataFrame):
-    fig, ax = plt.subplots(figsize=(9, 5))
-    sns.barplot(
-        data=data, x="JobLevel", y="MonthlyIncome", hue="Attrition",
-        hue_order=["No", "Yes"], palette=COLORS, errorbar=None, ax=ax,
-    )
-    ax.set_title("Ingreso promedio según nivel laboral y permanencia")
+def draw_level_bars(data):
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    sns.barplot(data=data, x="JobLevel", y="MonthlyIncome", hue="Attrition",
+                hue_order=["No", "Yes"], palette=COLORS, errorbar=None, ax=ax)
+    ax.set_title("Ingreso medio por nivel laboral y situación")
     ax.set_xlabel("Nivel laboral")
-    ax.set_ylabel("Ingreso mensual promedio")
+    ax.set_ylabel("Ingreso mensual medio")
     handles, labels = ax.get_legend_handles_labels()
     if handles:
-        ax.legend(handles, ["Permanecieron" if x == "No" else "Salieron" for x in labels], title="Rotación")
+        ax.legend(handles, [LABELS.get(x, x) for x in labels], title="Situación laboral")
     fig.tight_layout()
     return fig
 
 
-def draw_department_rates(data: pd.DataFrame):
-    grouped = (
-        data.groupby("Department", as_index=False)
-        .agg(empleados=("Attrition", "size"), salidas=("Attrition", lambda s: s.eq("Yes").sum()))
-    )
-    grouped["tasa"] = grouped["salidas"] / grouped["empleados"] * 100
-    grouped = grouped.sort_values("tasa", ascending=False)
-    fig, ax = plt.subplots(figsize=(9, 4.5))
-    sns.barplot(data=grouped, x="tasa", y="Department", color="#1d766e", ax=ax)
-    ax.set_xlabel("Empleados que salieron (%)")
-    ax.set_ylabel("Área")
-    ax.set_title("Porcentaje de salidas por área")
-    for i, rate in enumerate(grouped["tasa"]):
-        ax.text(rate + 0.25, i, f"{rate:.1f}%", va="center")
-    ax.set_xlim(0, max(5, grouped["tasa"].max() * 1.20))
+def draw_pie(data):
+    counts = data["Attrition"].value_counts().reindex(["No", "Yes"], fill_value=0)
+    counts = counts[counts > 0]
+    fig, ax = plt.subplots(figsize=(6.5, 4.0))
+    ax.pie(counts, labels=[LABELS[x] for x in counts.index],
+           colors=[COLORS[x] for x in counts.index],
+           autopct="%1.1f%%", startangle=90,
+           wedgeprops={"edgecolor": "white"})
+    ax.set_title("Proporción de permanencia y salida")
     fig.tight_layout()
     return fig
 
 
 st.title("📊 ¿Qué características se relacionan con la rotación laboral?")
 st.caption("IBM HR Analytics Employee Attrition & Performance · Tarea 4 · UNAD")
-st.info(
-    "Este conjunto de datos es demostrativo. Las diferencias observadas describen asociaciones; "
-    "no permiten afirmar que una variable cause la salida de un empleado.",
-    icon="ℹ️",
-)
+st.info("Datos demostrativos: las asociaciones no indican que una variable cause la salida de un empleado.")
 
-if not DATA_PATH.is_file():
-    st.error("No se encontró el archivo CSV del conjunto de datos junto a app.py.")
-    st.code(DATA_PATH.name)
-    st.markdown("Agrega el CSV original de tu Tarea 3 a la carpeta del proyecto o al repositorio GitHub y vuelve a ejecutar la aplicación.")
+if not CSV.exists():
+    st.error("No se encontró el archivo CSV junto a app.py.")
+    st.code(CSV.name)
     st.stop()
 
 try:
-    df = load_data(str(DATA_PATH))
-except (ValueError, pd.errors.ParserError, UnicodeError, OSError) as exc:
-    st.error(f"No se pudo cargar el dataset: {exc}")
+    df = load_data(str(CSV))
+except (ValueError, pd.errors.ParserError, OSError, UnicodeError) as exc:
+    st.error(f"No fue posible leer el CSV: {exc}")
     st.stop()
 
 with st.sidebar:
     st.header("Filtros interactivos")
-    st.caption("Todos los indicadores y gráficos usan los filtros seleccionados.")
-    department = st.multiselect(
-        "Área de la empresa", options=sorted(df["Department"].dropna().unique()),
+    st.caption("Todas las métricas y los gráficos dinámicos reflejan los filtros activos.")
+    departments = st.multiselect("Área de la empresa",
+        options=sorted(df["Department"].dropna().unique()),
         default=sorted(df["Department"].dropna().unique()),
-    )
-    attrition = st.selectbox(
-        "Situación laboral", options=["Todos", "Permanecieron", "Salieron"], index=0,
-    )
+        format_func=lambda x: AREAS.get(x, x))
+    attrition = st.selectbox("Situación laboral", ["Todos", "Permanecieron", "Salieron"])
     age_min, age_max = int(df["Age"].min()), int(df["Age"].max())
-    age_range = st.slider("Edad (años)", min_value=age_min, max_value=age_max, value=(age_min, age_max))
+    age_range = st.slider("Edad (años)", age_min, age_max, (age_min, age_max))
     st.divider()
     st.caption("Fuente: IBM HR Analytics (dataset demostrativo).")
 
-filtered = df.loc[
-    df["Department"].isin(department) & df["Age"].between(*age_range)
-].copy()
+filtered = df[df["Department"].isin(departments) & df["Age"].between(*age_range)].copy()
 if attrition != "Todos":
-    filtered = filtered[filtered["Attrition"] == ("No" if attrition == "Permanecieron" else "Yes")]
+    filtered = filtered[filtered["Attrition"].eq("No" if attrition == "Permanecieron" else "Yes")]
 
 if filtered.empty:
-    st.warning("Los filtros seleccionados no contienen registros. Amplía el rango de edad o selecciona más áreas.")
+    st.warning("No hay empleados con esta combinación de filtros. Amplía la selección.")
     st.stop()
 
 st.subheader("Indicadores de la selección")
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Empleados", fmt_number(len(filtered), 0))
-c2.metric("Salieron (%)", fmt_number(attrition_rate(filtered)) + "%")
-c3.metric("Edad promedio", fmt_number(filtered["Age"].mean()) + " años")
-c4.metric("Ingreso promedio", fmt_number(filtered["MonthlyIncome"].mean(), 0))
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("Empleados", format_number(len(filtered), 0))
+m2.metric("Salieron (%)", format_number(rate(filtered)) + "%")
+m3.metric("Edad promedio", format_number(filtered["Age"].mean()) + " años")
+m4.metric("Ingreso promedio", format_number(filtered["MonthlyIncome"].mean(), 0))
 
-tab_explore, tab_visual, tab_test, tab_findings = st.tabs(
-    ["🔎 Exploración de datos", "📈 Visualizaciones", "🧪 Validación estadística", "💡 Hallazgos y decisiones"]
-)
-
-with tab_explore:
-    st.subheader("Exploración de datos")
-    st.write("Resumen calculado sobre los registros que cumplen los filtros actuales.")
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Conteo de registros", fmt_number(len(filtered), 0))
-    m2.metric("Desviación estándar de edad", fmt_number(filtered["Age"].std(), 2) if len(filtered) > 1 else "No disponible")
-    m3.metric("Desviación estándar de ingreso", fmt_number(filtered["MonthlyIncome"].std(), 2) if len(filtered) > 1 else "No disponible")
-    summary = filtered[["Age", "MonthlyIncome", "TotalWorkingYears"]].agg(["count", "mean", "std", "min", "max"])
-    st.dataframe(summary.round(2), use_container_width=True)
-    st.caption("Conteo, media y desviación estándar se actualizan al modificar los filtros.")
-    visible_columns = ["Age", "Attrition", "Department", "JobRole", "JobLevel", "MonthlyIncome", "TotalWorkingYears", "OverTime"]
-    st.dataframe(filtered[visible_columns].reset_index(drop=True), use_container_width=True, hide_index=True)
-
-with tab_visual:
-    st.subheader("Visualizaciones interactivas")
-    st.write("Gráficos recuperados de la Parte 3 de la Tarea 3; cambian según el segmento seleccionado.")
-    left, right = st.columns(2)
-    with left:
-        fig = draw_pie(filtered)
-        st.pyplot(fig, clear_figure=True)
-        plt.close(fig)
-    with right:
-        fig = draw_box(filtered)
-        st.pyplot(fig, clear_figure=True)
-        plt.close(fig)
-    fig = draw_scatter(filtered)
-    st.pyplot(fig, clear_figure=True)
-    plt.close(fig)
-    fig = draw_level_bars(filtered)
-    st.pyplot(fig, clear_figure=True)
-    plt.close(fig)
-    st.caption("Los promedios y porcentajes son descriptivos. Grupos pequeños pueden producir resultados inestables.")
-
-with tab_test:
-    st.subheader("¿La edad promedio es diferente entre quienes salen y quienes permanecen?")
-    st.write(
-        "En la Tarea 3 se compararon los promedios de edad de los dos grupos usando una prueba t de Welch. "
-        "Aquí repetimos la comparación con los filtros actuales, siempre que existan datos suficientes de ambos grupos."
-    )
-    ages_no = filtered.loc[filtered["Attrition"].eq("No"), "Age"].dropna()
-    ages_yes = filtered.loc[filtered["Attrition"].eq("Yes"), "Age"].dropna()
-    tcols = st.columns(3)
-    tcols[0].metric("Permanecieron", fmt_number(len(ages_no), 0))
-    tcols[1].metric("Salieron", fmt_number(len(ages_yes), 0))
-    tcols[2].metric("Diferencia de edad", fmt_number(ages_no.mean() - ages_yes.mean(), 2) + " años" if len(ages_no) and len(ages_yes) else "No disponible")
-
-    if len(ages_no) >= 2 and len(ages_yes) >= 2 and ages_no.nunique() > 1 and ages_yes.nunique() > 1:
-        statistic, pvalue = ttest_ind(ages_no, ages_yes, equal_var=False)
-        if pd.notna(pvalue):
-            st.write(f"Resultado estadístico: **t = {statistic:.3f}**, **p = {pvalue:.3g}**.")
-            if pvalue < 0.05:
-                st.success("Los datos muestran una diferencia de edad promedio estadísticamente detectable entre los grupos.")
-            else:
-                st.info("Con esta selección no hay evidencia suficiente para afirmar que las edades promedio son diferentes.")
-            st.caption("Se usa un umbral de 0,05. La significación estadística no demuestra causalidad ni importancia práctica.")
-        else:
-            st.warning("La prueba no puede interpretarse con la variabilidad disponible.")
-    else:
-        st.warning("Para comparar edades se necesitan al menos dos registros y variación de edad en cada grupo. Prueba el filtro 'Todos'.")
-    st.markdown(
-        "**Referencia de la Tarea 3 (sin filtros):** edad promedio de 37,56 años entre quienes permanecieron "
-        "y 33,61 años entre quienes salieron; t = 5,828; p ≈ 1,38 × 10⁻⁸. "
-        "Los resultados son asociaciones observadas, no causas demostradas."
-    )
+# La narrativa ejecutiva y sus dos visualizaciones aparecen en primer lugar.
+tab_findings, tab_visual, tab_explore, tab_test = st.tabs([
+    "💡 Hallazgos clave", "📊 Visualizaciones", "🔎 Exploración de datos", "🧪 Validación estadística",
+])
 
 with tab_findings:
-    st.subheader("Hallazgos para la toma de decisiones")
+    st.header("Hallazgos para la toma de decisiones")
     st.markdown("### ¿Qué analicé?")
     st.write(
-        "Se revisó un conjunto demostrativo de información laboral que contiene edad, ingreso mensual, "
-        "experiencia, cargo, área de trabajo y si el empleado permaneció o salió de la organización. "
-        "La muestra original incluye 1.470 empleados. Este tablero permite estudiar grupos concretos "
-        "sin confundirlos con resultados de una empresa real."
+        "Se examinaron 1.470 registros de un conjunto demostrativo de recursos humanos. "
+        "Incluyen edad, ingresos, área, cargo, experiencia, horas extra y situación laboral. "
+        "El objetivo es encontrar patrones que orienten preguntas de gestión del talento, no "
+        "tomar decisiones automáticas sobre personas. Los filtros permiten observar segmentos."
     )
     st.markdown("### ¿Qué encontré?")
     st.write(
-        f"En la selección actual hay {len(filtered)} personas; de ellas, "
-        f"{filtered['Attrition'].eq('Yes').sum()} registran salida "
-        f"({fmt_number(attrition_rate(filtered))}%). En el conjunto completo, "
-        "la proporción de salidas es del 16,12 %. La Tarea 3 encontró que quienes "
-        "salieron eran, en promedio, más jóvenes (33,61 frente a 37,56 años) y "
-        "presentaban ingresos medios inferiores (4.787 frente a 6.833 unidades del dataset). "
-        "También se observó que más experiencia suele acompañarse de ingresos más altos."
+        f"En la selección actual hay {len(filtered)} empleados, de los cuales "
+        f"{filtered['Attrition'].eq('Yes').sum()} salieron ({format_number(rate(filtered))}%). "
+        "En el conjunto original, 237 de 1.470 personas registraron salida (16,12%). "
+        "La proporción de salidas fue aproximadamente 30,5% entre quienes registraron "
+        "horas extra, frente a 10,4% entre quienes no las registraron. "
+        "También se observaron diferencias por área, edad e ingresos."
     )
     st.markdown("### ¿Qué significa?")
     st.write(
-        "Estas diferencias sirven para identificar segmentos que merecen una revisión más profunda. "
-        "No significan que tener determinada edad o percibir un salario concreto provoque "
-        "la salida del empleo. El cargo, la antigüedad, las horas extra y otros factores "
-        "podrían estar relacionados con esos resultados. Además, al filtrar, algunos "
-        "grupos quedan pequeños, de modo que conviene interpretar sus porcentajes con cuidado."
+        "Las horas extra y otras condiciones laborales aparecen asociadas con la rotación "
+        "en estos datos, pero no sabemos si la provocan. Los tamaños de cada grupo "
+        "son importantes: un porcentaje alto basado en pocos empleados puede engañar. "
+        "Estas cifras corresponden a un conjunto demostrativo, no a una empresa real."
     )
-    st.markdown("**Experiencia e ingresos — interpretación revisada para público no técnico**")
+    st.markdown("### ¿Qué se recomendaría?")
+    st.write(
+        "Como primera acción analítica, examinar las jornadas de trabajo en los grupos "
+        "con más salidas y contrastarlas con cargo, remuneración y antigüedad. "
+        "También conviene investigar las razones de renuncia, escuchar a los equipos "
+        "y validar los patrones con datos reales y seguimiento temporal. "
+        "No se recomienda decidir sobre individuos basándose en este dashboard."
+    )
+    st.markdown("### Dos visualizaciones de los hallazgos prioritarios")
+    if filtered["Attrition"].nunique() < 2:
+        st.info(
+            "Seleccionaste una sola situación laboral. Para comparar tasas de salida "
+            "entre áreas y grupos de horas extra, cambia el filtro a «Todos»."
+        )
+    else:
+        a, b = st.columns(2)
+        with a:
+            fig, by_dept = draw_rates_by_department(filtered)
+            st.pyplot(fig, clear_figure=True)
+            plt.close(fig)
+            top = by_dept.sort_values("tasa", ascending=False).iloc[0]
+            st.caption(
+                f"En la selección, {AREAS.get(top['Department'], top['Department'])} "
+                f"registra {format_number(top['tasa'])}% de salidas "
+                f"entre {int(top['cantidad'])} empleados. Es una comparación, no una causa."
+            )
+        with b:
+            fig, by_ot = draw_rates_by_overtime(filtered)
+            st.pyplot(fig, clear_figure=True)
+            plt.close(fig)
+            if len(by_ot) == 2:
+                ot_yes = by_ot[by_ot["OverTime"].eq("Yes")].iloc[0]
+                ot_no = by_ot[by_ot["OverTime"].eq("No")].iloc[0]
+                st.caption(
+                    f"En la selección, la tasa es {format_number(ot_yes['tasa'])}% "
+                    f"con horas extra (n={int(ot_yes['cantidad'])}) y "
+                    f"{format_number(ot_no['tasa'])}% sin ellas "
+                    f"(n={int(ot_no['cantidad'])}). No implica causalidad."
+                )
+            else:
+                st.caption("Solo está representada una categoría de horas extra en esta selección.")
+    st.markdown("**Experiencia e ingresos — conclusión corregida del ejercicio T4-C.**")
     st.write(
         "En los datos analizados, los empleados con más años de experiencia suelen recibir "
         "ingresos mensuales más altos. Esto no significa que la experiencia, por sí sola, "
@@ -285,27 +263,96 @@ with tab_findings:
         "factores. Antes de modificar políticas de remuneración, conviene comparar empleados "
         "de funciones y responsabilidades similares y revisar información adicional."
     )
-    st.caption("Esta conclusión procede del EDA completo de la Tarea 3; no se recalcula al aplicar filtros.")
-    st.markdown("### ¿Qué se recomendaría?")
-    st.write(
-        "Primero, examinar por separado las áreas y niveles de cargo con mayor proporción "
-        "de salidas, verificando cuántos trabajadores integran cada segmento. Segundo, "
-        "recopilar razones de salida y otras características laborales antes de diseñar acciones. "
-        "Tercero, contrastar políticas de retención, remuneración y desarrollo profesional "
-        "mediante información adicional y seguimiento en el tiempo. Estas son líneas de "
-        "investigación, no decisiones automáticas sobre empleados individuales."
-    )
-    st.markdown("### Dos visualizaciones que apoyan los hallazgos")
-    f1, f2 = st.columns(2)
-    with f1:
-        fig = draw_department_rates(filtered)
+    st.caption("Referencia del EDA completo: correlación experiencia–ingreso ≈ 0,77; no es una relación causal.")
+
+with tab_visual:
+    st.header("Visualizaciones esenciales")
+    st.write("Los gráficos reutilizan el análisis de la Tarea 3 y responden a los filtros activos.")
+    a, b = st.columns(2)
+    with a:
+        fig = draw_income_box(filtered)
         st.pyplot(fig, clear_figure=True)
         plt.close(fig)
-    with f2:
-        fig = draw_box(filtered)
+        means = filtered.groupby("Attrition")["MonthlyIncome"].mean()
+        if {"No", "Yes"}.issubset(means.index):
+            st.caption(
+                f"Los ingresos medios son {format_number(means['No'], 0)} entre quienes permanecieron "
+                f"y {format_number(means['Yes'], 0)} entre quienes salieron. Las distribuciones "
+                "se superponen; esto no explica por sí solo la rotación."
+            )
+        else:
+            st.caption("La selección solo contiene una situación laboral; no permite comparar dos grupos.")
+    with b:
+        fig = draw_experience_scatter(filtered)
         st.pyplot(fig, clear_figure=True)
         plt.close(fig)
-    st.caption("Los gráficos y los valores de la selección cambian con los filtros; los resultados históricos citados de la Tarea 3 corresponden al dataset completo.")
+        correlation = filtered[["TotalWorkingYears", "MonthlyIncome"]].corr().iloc[0, 1]
+        if pd.notna(correlation):
+            st.caption(
+                f"Asociación positiva en la selección (r = {format_number(correlation, 2)}). "
+                "La correlación describe relación, no causalidad. En la Tarea 3 completa, r ≈ 0,77."
+            )
+        else:
+            st.caption("La selección es insuficiente para calcular una correlación interpretable.")
+    with st.expander("Gráficos complementarios de la Tarea 3: nivel laboral y proporciones"):
+        fig = draw_level_bars(filtered)
+        st.pyplot(fig, clear_figure=True)
+        plt.close(fig)
+        st.caption("Los ingresos aumentan generalmente con el nivel del cargo; las diferencias requieren contexto.")
+        if filtered["Attrition"].nunique() == 2:
+            fig = draw_pie(filtered)
+            st.pyplot(fig, clear_figure=True)
+            plt.close(fig)
+        else:
+            st.info("No se dibuja el circular: la selección contiene una sola categoría de rotación.")
+    st.caption("Nota: los gráficos de ingresos utilizan unidades del dataset, no pesos colombianos.")
+
+with tab_explore:
+    st.header("Exploración de datos")
+    s1, s2, s3 = st.columns(3)
+    s1.metric("Registros", format_number(len(filtered), 0))
+    s2.metric("Desv. estándar de edad", format_number(filtered["Age"].std(), 2))
+    s3.metric("Desv. estándar de ingreso", format_number(filtered["MonthlyIncome"].std(), 2))
+    summary = filtered[["Age", "MonthlyIncome", "TotalWorkingYears"]].agg(["count", "mean", "std", "min", "max"])
+    summary = summary.rename(columns={"Age": "Edad (años)", "MonthlyIncome": "Ingreso mensual", "TotalWorkingYears": "Experiencia (años)"},
+        index={"count": "Conteo", "mean": "Media", "std": "Desv. estándar", "min": "Mínimo", "max": "Máximo"})
+    st.dataframe(summary.round(2), use_container_width=True)
+    cols = ["Age", "Attrition", "Department", "JobRole", "JobLevel", "MonthlyIncome", "TotalWorkingYears", "OverTime"]
+    aliases = {"Age": "Edad (años)", "Attrition": "Situación laboral", "Department": "Área", "JobRole": "Cargo",
+               "JobLevel": "Nivel laboral", "MonthlyIncome": "Ingreso mensual",
+               "TotalWorkingYears": "Experiencia (años)", "OverTime": "Horas extra"}
+    shown = filtered[cols].rename(columns=aliases).copy()
+    shown["Situación laboral"] = shown["Situación laboral"].map({"Yes": "Salió", "No": "Permaneció"})
+    shown["Área"] = shown["Área"].map(AREAS).fillna(shown["Área"])
+    shown["Horas extra"] = shown["Horas extra"].map({"Yes": "Sí", "No": "No"})
+    st.dataframe(shown.reset_index(drop=True), use_container_width=True, hide_index=True)
+    st.caption("Conteo, promedios y desviaciones se actualizan con los filtros.")
+
+with tab_test:
+    st.header("Validación estadística: comparación de edades")
+    st.write("Comparamos la edad promedio de quienes salieron y quienes permanecieron mediante la prueba t de Welch.")
+    ages_no = filtered.loc[filtered["Attrition"].eq("No"), "Age"].dropna()
+    ages_yes = filtered.loc[filtered["Attrition"].eq("Yes"), "Age"].dropna()
+    t1, t2, t3 = st.columns(3)
+    t1.metric("Permanecieron", format_number(len(ages_no), 0))
+    t2.metric("Salieron", format_number(len(ages_yes), 0))
+    t3.metric("Diferencia de edad media", format_number(ages_no.mean() - ages_yes.mean(), 2) + " años" if len(ages_no) and len(ages_yes) else "No disponible")
+    if len(ages_no) >= 2 and len(ages_yes) >= 2 and ages_no.nunique() > 1 and ages_yes.nunique() > 1:
+        t_stat, pvalue = ttest_ind(ages_no, ages_yes, equal_var=False)
+        if pd.notna(pvalue):
+            st.write(f"Resultado: **t = {format_number(t_stat, 3)}**, **p = {pvalue:.3g}**.")
+            if pvalue < 0.05:
+                st.success("Hay una diferencia de edad promedio estadísticamente detectable entre los dos grupos.")
+            else:
+                st.info("La selección no permite identificar una diferencia estadística clara entre los grupos.")
+            st.caption("Se usa un umbral del 5%. Una diferencia estadística no demuestra causa ni importancia práctica.")
+        else:
+            st.warning("No es posible interpretar la prueba con los datos seleccionados.")
+    else:
+        st.warning("Se necesitan al menos dos edades diferentes en cada grupo. Prueba el filtro «Todos».")
+    st.markdown("**Referencia de la Tarea 3, sin filtros:** 37,56 años de media entre quienes permanecieron, "
+        "33,61 entre quienes salieron; t ≈ 5,828 y p ≈ 1,38 × 10⁻⁸.")
+    st.caption("La prueba de esta pestaña utiliza la selección actual; la referencia histórica utiliza los 1.470 registros.")
 
 st.divider()
 st.caption("UNAD · Programación para el análisis de datos · Jorge Ayala Gómez · Tarea 4 · 2026")

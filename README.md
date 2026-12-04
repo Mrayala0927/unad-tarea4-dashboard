@@ -1,83 +1,79 @@
 # Dashboard interactivo de rotación laboral — IBM HR Analytics
 
-Proyecto académico de la **Tarea 4 — Comunicación de resultados mediante dashboard interactivo**, del curso **Programación para el análisis de datos (203008069)**, Universidad Nacional Abierta y a Distancia (UNAD). Estudiante: **Jorge Ayala Gómez**. Fecha: noviembre-diciembre de 2026.
+**Tarea 4 – Comunicación de resultados mediante dashboard interactivo**  
+**Universidad:** Universidad Nacional Abierta y a Distancia (UNAD)  
+**Curso:** Programación para el análisis de datos (203008069)  
+**Estudiante:** Jorge Ayala Gómez · **Fecha:** diciembre de 2026
 
-Este proyecto transforma el análisis exploratorio de datos (EDA) realizado en la Tarea 3 en una aplicación para personal directivo y otras audiencias no técnicas. Utiliza el dataset demostrativo *IBM HR Analytics Employee Attrition & Performance*, con 1.470 registros y 35 variables. El propósito es comunicar asociaciones entre rotación laboral, edad, experiencia e ingresos, sin formular conclusiones causales.
+Esta aplicación comunica a una audiencia gerencial los resultados del análisis exploratorio de la Tarea 3. Utiliza el dataset demostrativo *IBM HR Analytics Employee Attrition & Performance*, compuesto por 1.470 registros y 35 variables, para explorar asociaciones entre rotación laboral, horas extra, área de trabajo, edad, ingresos y experiencia. Las relaciones observadas **no permiten concluir causalidad**, y el conjunto no representa necesariamente una empresa real.
 
-La aplicación se construyó con Python y Streamlit. Permite filtrar por área, condición de rotación y edad; consultar métricas y registros, explorar cuatro gráficos utilizados en la Tarea 3, revisar la prueba de Welch y leer recomendaciones prácticas con dos visualizaciones de apoyo. Los filtros se aplican a los resultados mostrados en las diferentes secciones.
+El dashboard fue desarrollado con Python y Streamlit. Sus filtros por área, situación laboral y edad actualizan indicadores, gráficos y tablas. La portada ejecutiva presenta las tasas de salida por área y según horas extra; otras secciones permiten comparar ingresos entre quienes salen y permanecen, examinar experiencia e ingresos, explorar tablas y consultar la prueba t de Welch con advertencias cuando no hay grupos suficientes.
 
 ## Dashboard publicado
 
-**Enlace Streamlit:** https://mrayala0927-unad-tarea4-dashboard-app-qduhrr.streamlit.app/
+**Aplicación:** https://mrayala0927-unad-tarea4-dashboard-app-qduhrr.streamlit.app/
 
-**Captura de pantalla:** <img width="1900" height="1009" alt="image" src="https://github.com/user-attachments/assets/f9363114-ce84-4e0e-a42e-8c9b48d14b00" />
+**Captura del dashboard en Streamlit:**
 
+![Dashboard interactivo de rotación laboral](captura_dashboard.png)
 
-> Antes de entregar, sustituir los marcadores anteriores por el enlace real y una captura del dashboard abierto en el navegador.
+## Hallazgos principales
 
-## Hallazgos principales del EDA
-
-- De 1.470 empleados, 237 registraron rotación (16,12 %).
-- La edad promedio fue 33,61 años entre quienes salieron y 37,56 entre quienes permanecieron; la prueba t de Welch encontró una diferencia estadística (t ≈ 5,828; p ≈ 1,38 × 10⁻⁸).
-- Los ingresos mensuales promedio fueron aproximadamente 4.787 entre quienes salieron y 6.833 entre quienes permanecieron.
-- Experiencia laboral e ingreso mensual mostraron una correlación positiva de aproximadamente 0,77; no es evidencia de causalidad.
-- El análisis IQR identificó 114 ingresos atípicos (7,76 %); según el desglose realizado en la Tarea 3, pertenecían a los niveles laborales 4 y 5.
-
-Los datos son demostrativos y no deben utilizarse para tomar decisiones reales sobre personas.
+- De **1.470 empleados**, **237** registran salida (**16,12 %**).
+- Las salidas se presentan en aproximadamente **30,5 %** de quienes registran horas extra, frente a **10,4 %** de quienes no registran horas extra. Es una asociación descriptiva, no causal.
+- La edad media fue de **33,61 años** entre quienes salieron y de **37,56 años** entre quienes permanecieron; la prueba de Welch de la Tarea 3 arrojó **t ≈ 5,828** y **p ≈ 1,38 × 10⁻⁸**.
+- Los ingresos medios fueron aproximadamente **4.787** y **6.833** unidades del dataset entre quienes salieron y permanecieron, respectivamente.
+- Experiencia total e ingresos mensuales tienen una **correlación positiva cercana a 0,77** en el conjunto completo. No demuestra causalidad.
 
 ## Estructura del proyecto
 
+```text
+unad-tarea4-dashboard/
+├── app.py                                # Aplicación Streamlit
+├── WA_Fn-UseC_-HR-Employee-Attrition.csv # Datos de Tarea 3
+├── requirements.txt                      # Dependencias
+├── README.md                             # Documentación
+├── captura_dashboard.png                 # Captura real del despliegue
+└── Tarea4_JorgeAyalaGomez_2204.ipynb     # Evidencias de la tarea
+```
 
-## Dataset
+## Uso de filtros y lectura de resultados
 
-Para reproducir la aplicación, agrega al mismo directorio de `app.py` el archivo original **`WA_Fn-UseC_-HR-Employee-Attrition.csv`**, tal como se utilizó en la Tarea 3.
+Los indicadores y visualizaciones se recalculan con la selección actual. Si el filtro deja exclusivamente empleados que salieron o permanecieron, se suspende la comparación de tasas por grupos, ya que un porcentaje de 100 % en ese contexto sería poco informativo. La prueba de Welch requiere que ambas categorías tengan datos suficientes y variación de edades. Las cifras originales de la Tarea 3 se presentan separadamente de las métricas filtradas.
 
-Si necesitas volver a descargarlo, hay una copia pública en:
-https://github.com/mragpavank/ibm-hr-analytics-attrition-dataset/blob/master/WA_Fn-UseC_-HR-Employee-Attrition.csv
+## Instalación local
 
-Verifica que tenga **1.470 filas y 35 columnas** y que sea la versión usada en tu notebook. No cambies el nombre del CSV, porque el código lo busca exactamente así.
+Se requiere Python 3.10 o superior y el CSV original con ese mismo nombre en la carpeta del proyecto.
 
-## Instalación y ejecución local
+```bash
+python -m venv .venv
+```
 
-1. Instala Python 3.10 o superior.
-2. Descarga el repositorio y entra en la carpeta del proyecto.
-3. Crea un entorno virtual (recomendado):
+En Windows:
 
-   ```bash
-   python -m venv .venv
-   ```
+```powershell
+.venv\Scripts\activate
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-4. Actívalo en Windows: `.venv\Scripts\activate` (Linux/macOS: `source .venv/bin/activate`).
-5. Instala las dependencias:
+En Linux o macOS:
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+```bash
+source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-6. Verifica que esté en la carpeta el archivo CSV del dataset.
-7. Inicia el dashboard:
-
-   ```bash
-   streamlit run app.py
-   ```
-
-8. Abre http://localhost:8501 y prueba los filtros.
-
-## Publicación en Streamlit Community Cloud
-
-1. Crea un repositorio público en GitHub con los archivos anteriores y el CSV.
-2. En https://share.streamlit.io, entra con GitHub y crea una app nueva.
-3. Selecciona el repositorio, la rama `main` y el archivo principal `app.py`.
-4. Publica la aplicación y comprueba que se abre con el enlace público.
-5. Agrega la URL y la captura al README y al notebook de la Tarea 4.
+Abrir http://localhost:8501. Para desplegar en [Streamlit Community Cloud](https://share.streamlit.io), seleccionar este repositorio, rama `main` y archivo principal `app.py`.
 
 ## Referencias
 
-- Streamlit. (s. f.). *Streamlit documentation*. https://docs.streamlit.io/
 - GitHub. (s. f.). *GitHub Docs*. https://docs.github.com/
 - McKinney, W. (2022). *Python for data analysis* (3.ª ed.). O'Reilly Media. https://wesmckinney.com/book/
-- Fuente del dataset: *IBM HR Analytics Employee Attrition & Performance*, copia pública disponible en el enlace de la sección Dataset.
+- Streamlit. (s. f.). *Streamlit documentation*. https://docs.streamlit.io/
+- Dataset utilizado: *IBM HR Analytics Employee Attrition & Performance*. Copia pública: https://github.com/mragpavank/ibm-hr-analytics-attrition-dataset
 
-## Nota sobre IA
+## Uso académico de IA
 
-El uso de IA en el proyecto debe documentarse en el notebook de Tarea 4 con los ejercicios T4-A, T4-B y T4-C. Los prompts, salidas y decisiones definitivas deben corresponder a lo que realmente se ejecutó y revisó.
+Las evidencias T4-A, T4-B y T4-C y las decisiones tomadas tras revisar sus respuestas están documentadas en `Tarea4_JorgeAyalaGomez_2204.ipynb`. Los textos finales deben corresponder a la ejecución y revisión realizadas por el estudiante.
