@@ -15,7 +15,8 @@ El dashboard fue desarrollado con Python y Streamlit. Sus filtros por área, sit
 
 **Captura del dashboard en Streamlit:**
 
-![Dashboard interactivo de rotación laboral](captura_dashboard.png)
+<img width="1915" height="1002" alt="Captura" src="https://github.com/user-attachments/assets/2a41a135-0866-4db1-9ee3-12306a36f798" />
+
 
 ## Hallazgos principales
 
